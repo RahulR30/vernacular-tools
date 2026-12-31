@@ -60,9 +60,12 @@ synthetic orders; `--json-out` writes machine-readable output.
 Worked example with a planted jurisdiction bug: [examples/behavior](examples/behavior/README.md).
 Design and thesis: [docs/behavior-diff.md](docs/behavior-diff.md).
 
+As a GitHub Action (design partners): add `vernacular.yml` + workflow, get one updated PR comment
+and a failing check on flagged rows. 5-minute install, feedback labels, weekly report:
+[docs/design-partners.md](docs/design-partners.md).
+
 Early and honest about it: Python only, pure functions, synthetic or hand-built corpora. No GitHub App
-yet — the report is Markdown you post, or a CI check that fails. Intent is rule-based flagging
-(`--expect-group`, delta thresholds), not a model reading your ticket.
+yet. Intent is rule-based flagging (`expect-groups`, delta thresholds), not a model reading your ticket.
 
 ## Add it to your agent (5 minutes)
 
