@@ -43,7 +43,7 @@ Report headline:
 > **10,000 replayed · 1,275 changed (12.75%) · 8,725 verified unchanged · 661 flagged**
 >
 > 1,275 of 10,000 inputs changed (12.75%). Changes are in: CA, OR. No change in:
-> AZ, CO, FL, IL, NV, NY, TX, WA. Average delta +1.80, largest 3.00.
+> AZ, CO, FL, IL, NV, NY, TX, WA. Average delta +1.80, largest 3.00. 614 changed input(s) matched no flag rule.
 
 CA moved +$0.50 (the intended fee rise). Every changed OR order moved +$3.00 —
 the bug. `--expect-group CA` is what flags them: you declare where change is
@@ -58,4 +58,5 @@ python3 -m vernacular.behavior diff \
   --corpus corpus.json --expect-group CA --out report.md
 ```
 
-Exit code is 1 when flagged rows exist, 0 when clean. Use it as a CI gate.
+Add `--path src` if the package lives under `src/`. Exit code is 1 when flagged rows exist, 0 when nothing is
+flagged, 2 on an error. Use it as a CI gate.

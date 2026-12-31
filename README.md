@@ -50,12 +50,23 @@ python3 -m vernacular.behavior diff \
   --out report.md
 ```
 
-It checks out both refs, replays the corpus against both versions in isolated subprocesses (seeded,
-per-call timeouts), and writes a PR-ready report: how many inputs changed, where, by how much, what is
-verified unchanged, and flagged rows that need a human decision — error-behavior changes, sign flips,
-large deltas, and changes outside the groups you declared with `--expect-group`. Exit code is 1 when
-flagged rows exist, so it works as a CI gate. `--corpus corpus.json` takes your own inputs instead of
-synthetic orders; `--json-out` writes machine-readable output.
+It checks out both refs, replays the corpus against each version three times in isolated subprocesses
+(seeded, per-call timeouts), and writes a PR-ready report: how many inputs changed, where, by how much,
+what is verified unchanged, and flagged rows that need a human decision. Flagged:
+
+- changed errors (type or message), sign flips, large deltas (also inside nested output), changed output
+  types or shapes, NaN or infinity, in-place changes to the arguments, printed output
+- changes outside the groups you declared with `--expect-group`, and any non-numeric change you didn't declare
+- inconclusive rows: timed out in both versions, not reproducible on replay, or an output that can't be
+  compared exactly
+
+A numeric change below `--flag-delta` (default 5) with no `--expect-group` set is reported but **not flagged**.
+Declare the groups you expect to change, or use `--flag-delta 0` to flag every numeric change.
+
+Exit codes: 0 nothing flagged, 1 flagged rows, 2 error, including when nothing could be compared (every
+input raises, base and head are the same commit, or the code was imported from outside the checkout).
+`--corpus corpus.json` takes your own inputs instead of synthetic orders, `--path src` handles a `src/`
+layout, `--json-out` writes machine-readable output.
 
 Worked example with a planted jurisdiction bug: [examples/behavior](examples/behavior/README.md).
 Design and thesis: [docs/behavior-diff.md](docs/behavior-diff.md).

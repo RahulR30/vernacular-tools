@@ -40,18 +40,36 @@ Working MVP in this repo: `vernacular/behavior/`.
 What actually runs today:
 
 - Replay base vs head git refs (detached worktrees) or two plain files, each side in its own subprocess,
-  seeded randomness, per-call timeouts.
+  started in its own checkout, seeded randomness, per-call and overall timeouts.
+- Each version is replayed three times (`--replays`) with a different hash seed, every second time in reverse
+  order. A row that gives a different result is inconclusive and flagged.
+- Refuses to run (exit 2) when nothing would be compared: every input raises the same error in both
+  versions, both refs are the same commit, or the code was imported from outside the checkout.
 - Corpus from JSON, or synthetic orders (jurisdiction, subtotal, items, customer type) with edge cases:
-  zero, one cent, half-cent rounding boundaries, large orders, exempt customers.
-- Output diffing with numeric deltas to the cent, error-behavior changes, group breakdown
-  (e.g. by jurisdiction), verified-unchanged counts.
-- Rule-based flagging: error changes, sign flips, large deltas, changes outside declared
-  `--expect-group`s. Flagged rows make the CLI exit 1 — a CI gate.
+  zero, one cent, half-cent rounding boundaries, large orders, exempt customers. JSON inputs can be Decimals:
+  `{"__type__": "Decimal", "value": "10.00"}`.
+- Exact, type-strict output diffing, including nested values and object state: `Decimal("2.5")`, `Decimal("2.50")`
+  and `2.5` are three different outputs. Numeric deltas, error changes, group breakdown (e.g. by
+  jurisdiction), verified-unchanged counts.
+- Rule-based flagging: error changes, sign flips, large deltas, type or shape changes, NaN or infinity, mutated
+  arguments, printed output, undeclared non-numeric changes, changes outside declared `--expect-group`s, and
+  every inconclusive row. Flagged rows make the CLI exit 1 — a CI gate.
 - Markdown PR-comment report plus JSON. Example with a planted jurisdiction bug:
   `examples/behavior/`. Tests: `vernacular/behavior/tests/`.
 
 What does not exist yet: GitHub App / automatic PR comments, production replay, LLM intent matching
 against the ticket, non-Python, impure functions with side effects. The subprocess is isolation, not a
 security sandbox.
+
+What "verified unchanged" does not cover:
+
+- Inputs that aren't in the corpus.
+- The clock. Time isn't pinned, so a change that takes effect on a future date looks unchanged today.
+- Files, databases and network calls the function touches. Only its result, errors, arguments and printed
+  output are compared.
+- Every possible nondeterminism. Three replays are a sample, not a proof.
+- Dict and set order, and anything written to stderr. Both are ignored.
+- A numeric change below `--flag-delta` with no `--expect-group`: it's counted as changed, but not flagged.
+- On Windows, per-call timeouts are only noticed after the call returns.
 
 Looking for design partners who review billing, pricing, or financial-logic PRs.
