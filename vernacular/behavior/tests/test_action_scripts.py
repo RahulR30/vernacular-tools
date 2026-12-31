@@ -134,13 +134,14 @@ class ActionScriptsTest(unittest.TestCase):
         self.assertEqual(self.action("", "").returncode, 2)
 
     def test_long_report_is_cut(self):
-        self.write("corpus.json", "[" + ",".join(
-            '{"args": [{"subtotal": "1", "jurisdiction": "OR"}], "group": "OR", "label": "%s"}' % ("é" * 2000)
-            for _ in range(50)) + "]")
-        self.write("vernacular.yml", "function: pricing:compute_total\ncorpus: corpus.json\nexpect-groups: [CA]\n")
-        r = self.action(self.base, self.commit(EXAMPLES / "pricing_head.py"))
-        self.assertEqual(r.returncode, 1, r.stderr)
+        report = self.tmp / "long.md"
+        report.write_text("é row\n" * 20000, encoding="utf-8")
+        subprocess.run(["bash", str(ROOT / "scripts" / "post-comment.sh"), str(report)], check=True,
+                       env={**os.environ, "PATH": f"{self.fake}:{os.environ['PATH']}",
+                            "FAKE": str(self.fake), "RUNNER_TEMP": str(self.tmp / "temp"),
+                            "GITHUB_REPOSITORY": "o/r", "PR_NUMBER": "1"})
         self.assertLess(len(self.comment), 65536)
+        self.assertTrue(self.comment.startswith(MARKER))
         self.assertIn("Cut to fit", self.comment)
 
 
