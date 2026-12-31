@@ -30,16 +30,26 @@ diff outputs, flag what needs a human. Don't summarize the change, run it.
      behavior-diff:
        runs-on: ubuntu-latest
        steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@v5
            with: { fetch-depth: 0 }
-         - uses: actions/setup-python@v5
+         - uses: actions/setup-python@v6
            with: { python-version: "3.12" }
          - uses: RahulR30/vernacular-tools@main
    ```
 
+   Keep `fetch-depth: 0`: the base is the commit the PR branched from. If your function imports
+   third-party packages, install them in a step before the last one.
+
 3. Open a PR touching the configured function. Vernacular posts one comment
    (updated in place on new pushes) and fails the check when flagged rows
-   exist. Config/run errors exit 2, distinct from flagged (1) and clean (0).
+   exist. Config/run errors exit 2, distinct from flagged (1) and clean (0), and
+   the comment then says nothing was checked. The report is also in the job summary.
+
+Limits:
+
+- PRs from forks get a read-only token, so no comment: the check and the job summary still work.
+- The config and corpus are read from the PR itself. A PR that widens `expect-groups`, raises
+  `flag-delta` or trims the corpus weakens its own check, so review changes to those files.
 
 Python only, pure functions. Early: no GitHub App, intent is rule-based
 (`expect-groups`, delta threshold), corpus is yours or synthetic.

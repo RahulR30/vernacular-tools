@@ -24,26 +24,6 @@ runs:
         FAIL_ON_FLAGGED: ${{ inputs.fail-on-flagged }}
         GH_TOKEN: ${{ inputs.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: |
-        set +e
-        cd "$GITHUB_WORKSPACE"
-        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m vernacular.behavior run \
-          --config "$CONFIG" --repo "$GITHUB_WORKSPACE" \
-          --base "${{ github.event.pull_request.base.sha }}" \
-          --head "${{ github.event.pull_request.head.sha }}" \
-          --out "$RUNNER_TEMP/vernacular-report.md" \
-          --json-out "$RUNNER_TEMP/vernacular-report.json"
-        code=$?
-        if [ -f "$RUNNER_TEMP/vernacular-report.json" ]; then
-          echo "flagged=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['flagged'])" "$RUNNER_TEMP/vernacular-report.json")" >> "$GITHUB_OUTPUT"
-        fi
-        if [ "$code" = "2" ]; then
-          echo "::error::Vernacular config/run error (exit 2). Check $CONFIG."
-          exit 2
-        fi
-        "$GITHUB_ACTION_PATH/scripts/post-comment.sh" "$RUNNER_TEMP/vernacular-report.md"
-        if [ "$code" = "1" ] && [ "$FAIL_ON_FLAGGED" = "true" ]; then
-          echo "::error::Flagged behavior changes need a human decision. See PR comment."
-          exit 1
-        fi
-        exit 0
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
