@@ -1,13 +1,13 @@
 """CLI: python -m vernacular.behavior diff ...
 
 Exit codes: 0 = no flagged rows, 1 = flagged rows need a human decision,
-2 = usage/runtime error. Wire it into CI as a gate on money-logic PRs.
+2 = usage/runtime error, including "nothing could be compared". Wire it into CI as a gate on money-logic PRs.
 """
 from __future__ import annotations
 
 import argparse
 import sys
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from vernacular.behavior.core import Side, behavior_diff
@@ -15,6 +15,23 @@ from vernacular.behavior.corpus import load_corpus, synthetic_orders
 from vernacular.behavior.config import ConfigError, load_config
 from vernacular.behavior.report import render_json, render_markdown
 from vernacular.behavior.weekly import load_runs, render_weekly
+
+
+def _amount(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal("NaN")
+    if not value.is_finite() or value < 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of 0 or more")
+    return value
+
+
+def _seconds(text: str) -> float:
+    value = float(text)
+    if not 0 < value < float("inf"):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a positive number of seconds")
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,11 +54,18 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--expect-group", action="append", default=[],
                    help="group(s) allowed to change; changes elsewhere are flagged "
                         "(repeatable)")
-    d.add_argument("--flag-delta", type=Decimal, default=Decimal("5"),
+    d.add_argument("--flag-delta", type=_amount, default=Decimal("5"),
                    help="flag numeric deltas at or above this absolute value (default 5)")
-    d.add_argument("--tolerance", type=Decimal, default=Decimal("0"),
+    d.add_argument("--tolerance", type=_amount, default=Decimal("0"),
                    help="ignore numeric deltas at or below this (default 0)")
-    d.add_argument("--per-call-timeout", type=float, default=2.0)
+    d.add_argument("--per-call-timeout", type=_seconds, default=2.0, metavar="SECONDS")
+    d.add_argument("--overall-timeout", type=_seconds, default=600.0, metavar="SECONDS",
+                   help="limit for one replay of one version (default 600)")
+    d.add_argument("--replays", type=int, default=3,
+                   help="times to replay each version when checking that results are "
+                        "reproducible (default 3, minimum 2)")
+    d.add_argument("--path", action="append", default=[], metavar="DIR",
+                   help="directory inside the checkout to import from, e.g. src (repeatable)")
     d.add_argument("--out", help="write the report here (.md or .json); default stdout")
     d.add_argument("--json-out", help="also write the JSON report here")
     r = sub.add_parser("run", help="run from a vernacular.yml config (CI / Action)")
@@ -78,7 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         args.corpus = str(cfg.corpus_path()) if cfg.corpus else None
         args.expect_group = cfg.expect_groups
         args.flag_delta, args.tolerance = cfg.flag_delta, cfg.tolerance
-        args.per_call_timeout = 2.0
+        args.per_call_timeout, args.overall_timeout = 2.0, 600.0
+        args.replays, args.path = 3, []
 
     module, sep, function = args.function.partition(":")
     if not sep or not module or not function:
@@ -112,10 +137,13 @@ def main(argv: list[str] | None = None) -> int:
         diff = behavior_diff(base, head, module, function, items,
                              seed=args.seed,
                              per_call_timeout=args.per_call_timeout,
+                             overall_timeout=args.overall_timeout,
+                             path=args.path,
+                             replays=args.replays,
                              tolerance=args.tolerance,
                              flag_delta=args.flag_delta,
                              expect_groups=args.expect_group)
-    except (RuntimeError, ValueError, OSError) as e:
+    except Exception as e:  # noqa: BLE001 - a crash must not look like "flagged"
         print(f"error: {e}", file=sys.stderr)
         return 2
 
@@ -134,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
 
     stats = diff.stats()
     print(f"replayed {stats['replayed']:,}, changed {stats['changed']:,}, "
-          f"flagged {stats['flagged']}", file=sys.stderr)
+          + (f"inconclusive {stats['inconclusive']:,}, " if stats["inconclusive"] else "")
+          + f"flagged {stats['flagged']:,}", file=sys.stderr)
     return 1 if diff.flagged else 0
 
 

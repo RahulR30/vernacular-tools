@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from vernacular.behavior import Side, behavior_diff, synthetic_orders
 from vernacular.behavior.__main__ import main as cli_main
-from vernacular.behavior.core import as_decimal, values_changed
+from vernacular.behavior.core import as_decimal, compare
 from vernacular.behavior.corpus import CorpusItem, load_corpus
 from vernacular.behavior.report import render_json, render_markdown
 
@@ -71,10 +71,11 @@ class TestNumeric(unittest.TestCase):
         self.assertEqual(as_decimal(Decimal("2.50")), Decimal("2.50"))
         self.assertIsNone(as_decimal(True))
         self.assertIsNone(as_decimal("3.00"))
-        self.assertTrue(values_changed(100.00, 100.01))
-        self.assertFalse(values_changed(100.00, 100.00))
-        self.assertFalse(values_changed(Decimal("1.005"), Decimal("1.01"),
-                                         tolerance=Decimal("0.01")))
+        self.assertEqual(compare(100.00, 100.01)[0].delta, Decimal("0.01"))
+        self.assertEqual(compare(100.00, 100.00), [])
+        near = compare(*({"__type__": "Decimal", "value": v} for v in ("1.005", "1.01")),
+                       tolerance=Decimal("0.01"))
+        self.assertEqual([c.kind for c in near], ["tolerated"])
 
     def test_sign_flip_and_large_delta_flagged(self):
         with tempfile.TemporaryDirectory() as td:

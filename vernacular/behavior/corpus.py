@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import random
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,12 @@ class CorpusItem:
     def to_dict(self) -> dict:
         return {"args": self.args, "kwargs": self.kwargs,
                 "group": self.group, "label": self.label}
+
+
+def json_default(value: Any) -> dict:
+    if isinstance(value, Decimal):
+        return {"__type__": "Decimal", "value": str(value)}
+    raise TypeError(f"corpus values must be JSON or Decimal, not {type(value).__name__}")
 
 
 def _group_of(value: Any) -> str | None:
@@ -39,6 +46,7 @@ def load_corpus(path: str | Path) -> list[CorpusItem]:
     ``{"args": [...], "kwargs": {...}, "group": "CA", "label": "..."}``
     or a bare value, treated as a single positional argument (the group is
     then read from a jurisdiction/state/group field when present).
+    ``{"__type__": "Decimal", "value": "10.00"}`` anywhere is passed as a Decimal.
     """
     data = json.loads(Path(path).read_text())
     if not isinstance(data, list):

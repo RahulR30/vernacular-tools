@@ -109,8 +109,8 @@ def _build(v: dict, base_dir: Path) -> Config:
         raise ConfigError(f"bad numeric value: {e}") from e
     if cfg.count < 1:
         raise ConfigError("count must be at least 1")
-    if cfg.flag_delta < 0 or cfg.tolerance < 0:
-        raise ConfigError("flag-delta and tolerance must be >= 0")
+    if not all(x.is_finite() and x >= 0 for x in (cfg.flag_delta, cfg.tolerance)):
+        raise ConfigError("flag-delta and tolerance must be finite and >= 0")
     return cfg
 
 
