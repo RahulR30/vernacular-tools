@@ -34,6 +34,8 @@ class ConfigTest(unittest.TestCase):
                      "function: a:b\nsynthetic: widgets\n",
                      "function: a:b\nsynthetic: orders\nbogus: 1\n",
                      "function: a:b\nsynthetic: orders\ncount: -1\n",
+                     "function: a:b\nsynthetic: orders\ntolerance: inf\n",
+                     "function: a:b\nsynthetic: orders\nflag-delta: nan\n",
                      "function a:b\n"]:
             with self.assertRaises(ConfigError, msg=text):
                 parse_config(text)
