@@ -11,4 +11,4 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: RahulR30/vernacular-tools@fix-action-e2e
+      - uses: RahulR30/vernacular-tools@behavior-hardening
