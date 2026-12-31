@@ -60,9 +60,15 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give --repo/--base/--head or --base-file/--head-file")
 
     if args.synthetic == "orders":
+        if args.count < 1:
+            parser.error("--count must be at least 1")
         items = synthetic_orders(args.count, seed=args.seed)
     elif args.corpus:
-        items = load_corpus(args.corpus)
+        try:
+            items = load_corpus(args.corpus)
+        except (OSError, ValueError) as e:
+            print(f"error: cannot load corpus: {e}", file=sys.stderr)
+            return 2
     else:
         parser.error("give --corpus or --synthetic orders")
 
@@ -73,18 +79,22 @@ def main(argv: list[str] | None = None) -> int:
                              tolerance=args.tolerance,
                              flag_delta=args.flag_delta,
                              expect_groups=args.expect_group)
-    except (RuntimeError, ValueError) as e:
+    except (RuntimeError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
-    if args.out and args.out.endswith(".json"):
-        Path(args.out).write_text(render_json(diff))
-    elif args.out:
-        Path(args.out).write_text(render_markdown(diff))
-    else:
-        sys.stdout.write(render_markdown(diff))
-    if args.json_out:
-        Path(args.json_out).write_text(render_json(diff))
+    try:
+        if args.out and args.out.endswith(".json"):
+            Path(args.out).write_text(render_json(diff))
+        elif args.out:
+            Path(args.out).write_text(render_markdown(diff))
+        else:
+            sys.stdout.write(render_markdown(diff))
+        if args.json_out:
+            Path(args.json_out).write_text(render_json(diff))
+    except OSError as e:
+        print(f"error: cannot write report: {e}", file=sys.stderr)
+        return 2
 
     stats = diff.stats()
     print(f"replayed {stats['replayed']:,}, changed {stats['changed']:,}, "
