@@ -11,6 +11,8 @@ Everything runs on your machine. It reads your code with Python's `ast` and `git
   short message asking the agent to call the existing function or say why not (at most twice per turn).
 - **Audit**: a static report on a repository's history: how much is written by agents, and how often new code
   closely copies a function that already existed.
+- **Behavior diff**: replay base vs head over the same inputs, diff the outputs, flag what needs a human.
+  Don't summarize the change, run it. See below.
 
 Requires Python 3.10 or newer. No other dependencies, except `mcp` for the optional MCP server.
 
@@ -30,6 +32,34 @@ cd ~/vernacular && python3 -m venv .venv && .venv/bin/pip install -e integration
 It's static only: git reads and Python's `ast`, nothing from the repository is imported or executed. Use
 `--exclude 'regex'` for generated or vendored code, and `--deliberate 'regex'` for folders where your team copies on
 purpose (those pairs stay in the report, marked and counted separately). You get `report.html`, `report.json` and `report.md`.
+
+## Behavior diff a PR
+
+Coding should become natural language. You describe the change, an agent writes it, and the only thing a
+human should review is impact — proven by running old vs new, not summarized by a model.
+
+```bash
+python3 -m vernacular.behavior diff \
+  --repo /path/to/repo --base main --head my-pr-branch \
+  --function billing.tax:compute_total \
+  --synthetic orders --count 10000 \
+  --expect-group CA \
+  --out report.md
+```
+
+It checks out both refs, replays the corpus against both versions in isolated subprocesses (seeded,
+per-call timeouts), and writes a PR-ready report: how many inputs changed, where, by how much, what is
+verified unchanged, and flagged rows that need a human decision — error-behavior changes, sign flips,
+large deltas, and changes outside the groups you declared with `--expect-group`. Exit code is 1 when
+flagged rows exist, so it works as a CI gate. `--corpus corpus.json` takes your own inputs instead of
+synthetic orders; `--json-out` writes machine-readable output.
+
+Worked example with a planted jurisdiction bug: [examples/behavior](examples/behavior/README.md).
+Design and thesis: [docs/behavior-diff.md](docs/behavior-diff.md).
+
+Early and honest about it: Python only, pure functions, synthetic or hand-built corpora. No GitHub App
+yet — the report is Markdown you post, or a CI check that fails. Intent is rule-based flagging
+(`--expect-group`, delta thresholds), not a model reading your ticket.
 
 ## Add it to your agent (5 minutes)
 

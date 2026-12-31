@@ -1,0 +1,96 @@
+"""CLI: python -m vernacular.behavior diff ...
+
+Exit codes: 0 = no flagged rows, 1 = flagged rows need a human decision,
+2 = usage/runtime error. Wire it into CI as a gate on money-logic PRs.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+from vernacular.behavior.core import Side, behavior_diff
+from vernacular.behavior.corpus import load_corpus, synthetic_orders
+from vernacular.behavior.report import render_json, render_markdown
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="vernacular.behavior",
+                                     description="Behavior diff for pull requests.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    d = sub.add_parser("diff", help="replay base vs head over a corpus and diff outputs")
+    d.add_argument("--repo", help="path to the git repo (with --base/--head)")
+    d.add_argument("--base", help="base git ref")
+    d.add_argument("--head", help="head git ref")
+    d.add_argument("--base-file", help="base version as a plain .py file (instead of refs)")
+    d.add_argument("--head-file", help="head version as a plain .py file (instead of refs)")
+    d.add_argument("--function", required=True,
+                   help="module:function, e.g. billing.tax:compute_total")
+    d.add_argument("--corpus", help="JSON corpus file")
+    d.add_argument("--synthetic", choices=["orders"],
+                   help="generate a synthetic corpus instead of --corpus")
+    d.add_argument("--count", type=int, default=10000, help="synthetic corpus size")
+    d.add_argument("--seed", type=int, default=0)
+    d.add_argument("--expect-group", action="append", default=[],
+                   help="group(s) allowed to change; changes elsewhere are flagged "
+                        "(repeatable)")
+    d.add_argument("--flag-delta", type=Decimal, default=Decimal("5"),
+                   help="flag numeric deltas at or above this absolute value (default 5)")
+    d.add_argument("--tolerance", type=Decimal, default=Decimal("0"),
+                   help="ignore numeric deltas at or below this (default 0)")
+    d.add_argument("--per-call-timeout", type=float, default=2.0)
+    d.add_argument("--out", help="write the report here (.md or .json); default stdout")
+    d.add_argument("--json-out", help="also write the JSON report here")
+    args = parser.parse_args(argv)
+
+    module, sep, function = args.function.partition(":")
+    if not sep or not module or not function:
+        parser.error("--function must look like module:function")
+
+    if args.base_file or args.head_file:
+        if not (args.base_file and args.head_file):
+            parser.error("--base-file and --head-file go together")
+        base = Side("base", file=args.base_file)
+        head = Side("head", file=args.head_file)
+    elif args.repo and args.base and args.head:
+        base = Side("base", repo=args.repo, ref=args.base)
+        head = Side("head", repo=args.repo, ref=args.head)
+    else:
+        parser.error("give --repo/--base/--head or --base-file/--head-file")
+
+    if args.synthetic == "orders":
+        items = synthetic_orders(args.count, seed=args.seed)
+    elif args.corpus:
+        items = load_corpus(args.corpus)
+    else:
+        parser.error("give --corpus or --synthetic orders")
+
+    try:
+        diff = behavior_diff(base, head, module, function, items,
+                             seed=args.seed,
+                             per_call_timeout=args.per_call_timeout,
+                             tolerance=args.tolerance,
+                             flag_delta=args.flag_delta,
+                             expect_groups=args.expect_group)
+    except (RuntimeError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+
+    if args.out and args.out.endswith(".json"):
+        Path(args.out).write_text(render_json(diff))
+    elif args.out:
+        Path(args.out).write_text(render_markdown(diff))
+    else:
+        sys.stdout.write(render_markdown(diff))
+    if args.json_out:
+        Path(args.json_out).write_text(render_json(diff))
+
+    stats = diff.stats()
+    print(f"replayed {stats['replayed']:,}, changed {stats['changed']:,}, "
+          f"flagged {stats['flagged']}", file=sys.stderr)
+    return 1 if diff.flagged else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
