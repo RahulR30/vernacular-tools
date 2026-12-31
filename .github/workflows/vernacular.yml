@@ -1,0 +1,14 @@
+name: Vernacular behavior diff
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  behavior-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: RahulR30/vernacular-tools@main
