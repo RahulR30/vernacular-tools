@@ -20,7 +20,7 @@ class Config:
     count: int = 10000
     seed: int = 0
     expect_groups: list[str] = field(default_factory=list)
-    flag_delta: Decimal = Decimal("5")
+    flag_delta: Decimal | None = None
     tolerance: Decimal = Decimal("0")
     base_dir: Path = Path(".")
 
@@ -102,14 +102,15 @@ def _build(v: dict, base_dir: Path) -> Config:
             function=fn, corpus=corpus, synthetic=synthetic,
             count=int(v.get("count", 10000)), seed=int(v.get("seed", 0)),
             expect_groups=list(groups),
-            flag_delta=Decimal(str(v.get("flag-delta", "5"))),
+            flag_delta=Decimal(str(v["flag-delta"])) if "flag-delta" in v else None,
             tolerance=Decimal(str(v.get("tolerance", "0"))),
             base_dir=base_dir)
     except (ValueError, InvalidOperation) as e:
         raise ConfigError(f"bad numeric value: {e}") from e
     if cfg.count < 1:
         raise ConfigError("count must be at least 1")
-    if not all(x.is_finite() and x >= 0 for x in (cfg.flag_delta, cfg.tolerance)):
+    if not all(x.is_finite() and x >= 0 for x in (cfg.flag_delta, cfg.tolerance)
+               if x is not None):
         raise ConfigError("flag-delta and tolerance must be finite and >= 0")
     return cfg
 

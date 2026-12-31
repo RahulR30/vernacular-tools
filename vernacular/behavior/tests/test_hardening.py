@@ -283,7 +283,7 @@ class TestMoneyInputsAndReport(Assertions):
         self.assertFlag(replay(returns("1"), returns("None"), **ok), "output type changed")
 
     def test_sub_cent_delta_is_not_shown_as_zero(self):
-        md = render_markdown(replay(returns("10.001"), returns("10.004")))
+        md = render_markdown(replay(returns("10.001"), returns("10.004"), flag_delta=Decimal("5")))
         self.assertIn("10.001 | 10.004 | +0.003", md)
         self.assertIn("1 changed input(s) matched no flag rule", md)
 

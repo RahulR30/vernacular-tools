@@ -11,8 +11,11 @@ diff outputs, flag what needs a human. Don't summarize the change, run it.
    function: billing.tax:compute_total
    corpus: tests/fixtures/orders.json   # or: synthetic: orders
    expect-groups: [CA]                  # groups allowed to change
-   flag-delta: 5                        # flag deltas >= this
    ```
+
+   Without `expect-groups`, every change is flagged. With it, changes outside those groups are always
+   flagged, and numeric changes inside them only from `flag-delta` (default 5) up. Setting `flag-delta`
+   without `expect-groups` lets smaller changes through.
 
    Corpus format: JSON list of `{"args": [...], "kwargs": {...},
    "group": "CA", "label": "..."}`. Or `synthetic: orders` + `count: 10000`

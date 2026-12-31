@@ -51,7 +51,8 @@ What actually runs today:
 - Exact, type-strict output diffing, including nested values and object state: `Decimal("2.5")`, `Decimal("2.50")`
   and `2.5` are three different outputs. Numeric deltas, error changes, group breakdown (e.g. by
   jurisdiction), verified-unchanged counts.
-- Rule-based flagging: error changes, sign flips, large deltas, type or shape changes, NaN or infinity, mutated
+- Rule-based flagging: error changes, every numeric change when no `--expect-group` is declared
+  (otherwise deltas of 5 or more), sign flips, type or shape changes, NaN or infinity, mutated
   arguments, printed output, undeclared non-numeric changes, changes outside declared `--expect-group`s, and
   every inconclusive row. Flagged rows make the CLI exit 1 — a CI gate.
 - Markdown PR-comment report plus JSON. Example with a planted jurisdiction bug:
@@ -71,7 +72,8 @@ What "verified unchanged" does not cover:
   output are compared.
 - Every possible nondeterminism. Three replays are a sample, not a proof.
 - Dict and set order, and anything written to stderr. Both are ignored.
-- A numeric change below `--flag-delta` with no `--expect-group`: it's counted as changed, but not flagged.
+- A numeric change below the `--flag-delta` threshold, inside an expected group or when you set `--flag-delta`
+  without groups: it's counted as changed, but not flagged.
 - On Windows, per-call timeouts are only noticed after the call returns.
 
 Looking for design partners who review billing, pricing, or financial-logic PRs.

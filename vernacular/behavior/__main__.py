@@ -54,8 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--expect-group", action="append", default=[],
                    help="group(s) allowed to change; changes elsewhere are flagged "
                         "(repeatable)")
-    d.add_argument("--flag-delta", type=_amount, default=Decimal("5"),
-                   help="flag numeric deltas at or above this absolute value (default 5)")
+    d.add_argument("--flag-delta", type=_amount,
+                   help="flag numeric deltas at or above this absolute value (default: 5 with "
+                        "--expect-group, else 0, which flags every numeric change)")
     d.add_argument("--tolerance", type=_amount, default=Decimal("0"),
                    help="ignore numeric deltas at or below this (default 0)")
     d.add_argument("--per-call-timeout", type=_seconds, default=2.0, metavar="SECONDS")

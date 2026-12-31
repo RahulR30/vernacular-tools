@@ -54,14 +54,15 @@ It checks out both refs, replays the corpus against each version three times in 
 (seeded, per-call timeouts), and writes a PR-ready report: how many inputs changed, where, by how much,
 what is verified unchanged, and flagged rows that need a human decision. Flagged:
 
-- changed errors (type or message), sign flips, large deltas (also inside nested output), changed output
-  types or shapes, NaN or infinity, in-place changes to the arguments, printed output
+- every numeric change, unless you declare expected groups with `--expect-group`; then sign flips and deltas
+  of 5 or more (also inside nested output)
+- changed errors (type or message), changed output types or shapes, NaN or infinity, in-place changes to the arguments, printed output
 - changes outside the groups you declared with `--expect-group`, and any non-numeric change you didn't declare
 - inconclusive rows: timed out in both versions, not reproducible on replay, or an output that can't be
   compared exactly
 
-A numeric change below `--flag-delta` (default 5) with no `--expect-group` set is reported but **not flagged**.
-Declare the groups you expect to change, or use `--flag-delta 0` to flag every numeric change.
+`--flag-delta` overrides the threshold. If you set it without `--expect-group`, a numeric change below it is
+reported but **not flagged**. The same goes for a change below the threshold inside an expected group.
 
 Exit codes: 0 nothing flagged, 1 flagged rows, 2 error, including when nothing could be compared (every
 input raises, base and head are the same commit, or the code was imported from outside the checkout).

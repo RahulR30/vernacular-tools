@@ -307,6 +307,9 @@ def _inconclusive(base: list[dict], head: list[dict]) -> str | None:
     return None
 
 
+DEFAULT_FLAG_DELTA = Decimal("5")
+
+
 def _flag_changes(changes: list[Change], flag_delta: Decimal, expected: bool) -> list[str]:
     flags: dict[str, str] = {}
     for c in changes:
@@ -316,7 +319,9 @@ def _flag_changes(changes: list[Change], flag_delta: Decimal, expected: bool) ->
             if c.base and c.head and (c.base > 0) != (c.head > 0):
                 found.append(("sign flip", at))
             if abs(c.delta) >= flag_delta:
-                found.append(("large delta", f"{c.delta:+}{at}"))
+                large = abs(c.delta) >= (flag_delta or DEFAULT_FLAG_DELTA)
+                found.append(("large delta" if large else "numeric change",
+                              f"{c.delta:+}{at}"))
         elif c.kind == "type":
             found.append(("output type changed", f"{c.base!r} → {c.head!r}{at}"))
         elif c.kind == "shape":
@@ -380,10 +385,15 @@ def behavior_diff(base: Side, head: Side, module: str, function: str,
                   items: list[CorpusItem], *, seed: int = 0,
                   per_call_timeout: float = 2.0, overall_timeout: float = 600.0,
                   tolerance: Decimal = Decimal("0"),
-                  flag_delta: Decimal = Decimal("5"),
+                  flag_delta: Decimal | None = None,
                   expect_groups: list[str] | None = None,
                   path: list[str] | None = None, replays: int = 3) -> BehaviorDiff:
-    """Replay both versions several times over the corpus and diff the outputs."""
+    """Replay both versions several times over the corpus and diff the outputs.
+
+    flag_delta defaults to 5 with expect_groups, else 0: every numeric change is flagged.
+    """
+    if flag_delta is None:
+        flag_delta = DEFAULT_FLAG_DELTA if expect_groups else Decimal("0")
     if not items:
         raise ValueError("empty corpus")
     if replays < 2:
