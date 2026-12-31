@@ -4,5 +4,6 @@
   {"args": [{"subtotal": "0.00", "jurisdiction": "CA", "customer_type": "retail"}], "group": "CA", "label": "CA zero subtotal"},
   {"args": [{"subtotal": "49.99", "jurisdiction": "OR", "customer_type": "retail"}], "group": "OR", "label": "OR retail"},
   {"args": [{"subtotal": "49.99", "jurisdiction": "NY", "customer_type": "retail"}], "group": "NY", "label": "NY retail"},
-  {"args": [{"subtotal": "10.00", "jurisdiction": "ZZ", "customer_type": "retail"}], "group": "ZZ", "label": "unknown jurisdiction"}
+  {"args": [{"subtotal": "10.00", "jurisdiction": "ZZ", "customer_type": "retail"}], "group": "ZZ", "label": "unknown jurisdiction"},
+  {"args": [{"subtotal": "0.01", "jurisdiction": "NY", "customer_type": "nonprofit"}], "group": "NY", "label": "NY one cent, nonprofit"}
 ]
