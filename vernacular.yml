@@ -1,5 +1,4 @@
 function: pricing:compute_total
-synthetic: orders
-count: 10000
+corpus: fixtures/orders.json
 expect-groups: [CA]
 flag-delta: 5
