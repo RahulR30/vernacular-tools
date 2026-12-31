@@ -38,7 +38,10 @@ purpose (those pairs stay in the report, marked and counted separately). You get
 Coding should become natural language. You describe the change, an agent writes it, and the only thing a
 human should review is impact — proven by running old vs new, not summarized by a model.
 
+Run from the clone root (the behavior module is not installed as a package yet):
+
 ```bash
+cd ~/vernacular
 python3 -m vernacular.behavior diff \
   --repo /path/to/repo --base main --head my-pr-branch \
   --function billing.tax:compute_total \

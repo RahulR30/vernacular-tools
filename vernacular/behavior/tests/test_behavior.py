@@ -165,6 +165,22 @@ class TestGitRefsAndCli(unittest.TestCase):
         self.assertEqual(clean, 0)
         self.assertEqual(buggy, 1)
 
+    def test_cli_errors_exit_2_not_1(self):
+        # Missing files/corpus are usage errors (2), never "flagged" (1),
+        # and must not raise a traceback.
+        base = ["diff", "--function", "pricing:compute_total",
+                "--base-file", str(EXAMPLES / "pricing_base.py"),
+                "--head-file", str(EXAMPLES / "pricing_head.py")]
+        self.assertEqual(cli_main(base + ["--corpus", "/nope.json"]), 2)
+        missing = ["diff", "--function", "pricing:compute_total",
+                   "--base-file", "/nope.py",
+                   "--head-file", str(EXAMPLES / "pricing_head.py"),
+                   "--synthetic", "orders", "--count", "10"]
+        self.assertEqual(cli_main(missing), 2)
+        with self.assertRaises(SystemExit) as cm:
+            cli_main(base + ["--synthetic", "orders", "--count", "-5"])
+        self.assertEqual(cm.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

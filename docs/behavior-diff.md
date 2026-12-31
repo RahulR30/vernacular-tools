@@ -12,13 +12,13 @@ Vernacular closes the loop: prompt -> agent -> behavior diff -> human answers on
 
 Don't summarize the change. Run it.
 
-## How it works
+## How it works (target flow; see Status for what runs today)
 
 1. A PR touches deterministic logic: tax, billing, fees, pricing, permissions, eligibility.
-2. Vernacular checks out base and head and runs both over the same input corpus in a sandbox.
-3. It diffs the outputs and classifies deltas: intended, unintended, and edge cases needing a human call.
-4. It posts the behavior diff on the PR: how many inputs changed, by how much, where, what is verified unchanged, and what needs a decision.
-5. The reviewer answers the flagged edge cases. Then the PR can auto-clear.
+2. Vernacular checks out base and head and runs both over the same input corpus in isolated subprocesses.
+3. It diffs the outputs and flags deltas needing a human call (today: rule-based flagging, not intent classification).
+4. The behavior diff goes on the PR (today: a Markdown report you post, or a CI gate — no GitHub App yet): how many inputs changed, by how much, where, what is verified unchanged, and what needs a decision.
+5. The reviewer answers the flagged edge cases. Then the PR can auto-clear (target; not implemented).
 
 ## Wedge
 
