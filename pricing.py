@@ -11,10 +11,17 @@ def _cents(x: Decimal) -> Decimal:
     return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _tax(subtotal: Decimal, where: str) -> Decimal:
+    return _cents(subtotal * Decimal(TAX_RATES[where]))
+
+
+def _fee(where: str) -> Decimal:
+    return RECYCLING_FEE.get(where, Decimal("0"))
+
+
 def compute_total(order: dict) -> float:
     subtotal = Decimal(str(order["subtotal"]))
     if order.get("customer_type") in ("exempt", "nonprofit"):
         return float(_cents(subtotal))
-    tax = _cents(subtotal * Decimal(TAX_RATES[order["jurisdiction"]]))
-    fee = RECYCLING_FEE.get(order["jurisdiction"], Decimal("0"))
-    return float(_cents(subtotal + tax + fee))
+    where = order["jurisdiction"]
+    return float(_cents(subtotal + _tax(subtotal, where) + _fee(where)))
