@@ -1,0 +1,5 @@
+function: examples.behavior.pricing_base:compute_total
+synthetic: orders
+count: 10000
+expect-groups: [CA]
+flag-delta: 5

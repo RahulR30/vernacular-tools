@@ -12,7 +12,9 @@ from pathlib import Path
 
 from vernacular.behavior.core import Side, behavior_diff
 from vernacular.behavior.corpus import load_corpus, synthetic_orders
+from vernacular.behavior.config import ConfigError, load_config
 from vernacular.behavior.report import render_json, render_markdown
+from vernacular.behavior.weekly import load_runs, render_weekly
 
 
 def _amount(text: str) -> Decimal:
@@ -66,7 +68,42 @@ def main(argv: list[str] | None = None) -> int:
                    help="directory inside the checkout to import from, e.g. src (repeatable)")
     d.add_argument("--out", help="write the report here (.md or .json); default stdout")
     d.add_argument("--json-out", help="also write the JSON report here")
+    r = sub.add_parser("run", help="run from a vernacular.yml config (CI / Action)")
+    r.add_argument("--config", default="vernacular.yml")
+    r.add_argument("--repo", required=True)
+    r.add_argument("--base", required=True)
+    r.add_argument("--head", required=True)
+    r.add_argument("--out")
+    r.add_argument("--json-out")
+    w = sub.add_parser("weekly", help="summarize run JSON files as Markdown")
+    w.add_argument("runs", nargs="+")
+    w.add_argument("--out")
     args = parser.parse_args(argv)
+    if args.command == "weekly":
+        try:
+            text = render_weekly(load_runs(args.runs))
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        if args.out:
+            Path(args.out).write_text(text)
+        else:
+            sys.stdout.write(text)
+        return 0
+    if args.command == "run":
+        try:
+            cfg = load_config(args.config)
+        except ConfigError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        args.function = cfg.function
+        args.base_file = args.head_file = None
+        args.synthetic, args.count, args.seed = cfg.synthetic, cfg.count, cfg.seed
+        args.corpus = str(cfg.corpus_path()) if cfg.corpus else None
+        args.expect_group = cfg.expect_groups
+        args.flag_delta, args.tolerance = cfg.flag_delta, cfg.tolerance
+        args.per_call_timeout, args.overall_timeout = 2.0, 600.0
+        args.replays, args.path = 3, []
 
     module, sep, function = args.function.partition(":")
     if not sep or not module or not function:

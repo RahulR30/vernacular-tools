@@ -1,0 +1,29 @@
+name: Vernacular behavior diff
+description: Replay base vs head over a corpus, comment the behavior diff on the PR, fail on flagged rows.
+inputs:
+  config:
+    description: Path to vernacular.yml
+    default: vernacular.yml
+  token:
+    description: Token for posting the PR comment
+    default: ${{ github.token }}
+  fail-on-flagged:
+    description: Fail the check when flagged rows exist
+    default: "true"
+outputs:
+  flagged:
+    description: Number of flagged rows (empty on error)
+    value: ${{ steps.diff.outputs.flagged }}
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        FAIL_ON_FLAGGED: ${{ inputs.fail-on-flagged }}
+        GH_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"

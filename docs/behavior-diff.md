@@ -56,8 +56,10 @@ What actually runs today:
   every inconclusive row. Flagged rows make the CLI exit 1 — a CI gate.
 - Markdown PR-comment report plus JSON. Example with a planted jurisdiction bug:
   `examples/behavior/`. Tests: `vernacular/behavior/tests/`.
+- A GitHub Action that runs this on a PR, keeps one comment up to date and fails the check on flagged rows:
+  [design-partners.md](design-partners.md).
 
-What does not exist yet: GitHub App / automatic PR comments, production replay, LLM intent matching
+What does not exist yet: a GitHub App, production replay, LLM intent matching
 against the ticket, non-Python, impure functions with side effects. The subprocess is isolation, not a
 security sandbox.
 

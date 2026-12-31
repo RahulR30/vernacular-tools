@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+marker="<!-- vernacular-behavior-diff -->"
+body="$RUNNER_TEMP/vernacular-comment.md"
+# GitHub rejects comments over 65,536 characters.
+python3 - "$marker" "$1" > "$body" <<'PY'
+import sys
+text = open(sys.argv[2], encoding="utf-8").read()
+if len(text) > 60000:
+    text = text[:60000].rsplit("\n", 1)[0] + "\n\n_Cut to fit a comment. The full report is in the job summary._\n"
+sys.stdout.reconfigure(encoding="utf-8")
+print(sys.argv[1] + "\n" + text, end="")
+PY
+comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+ids=$(gh api "$comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id")
+id=${ids%%$'\n'*}
+if [ -n "$id" ]; then
+  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$body" > /dev/null
+else
+  gh api -X POST "$comments" -F body=@"$body" > /dev/null
+fi
