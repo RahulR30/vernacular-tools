@@ -35,4 +35,23 @@ Expansion: pricing and promos, permissions, eligibility, and any deterministic l
 
 ## Status
 
-Early. Interactive mock exists; looking for design partners who review billing, pricing, or financial-logic PRs.
+Working MVP in this repo: `vernacular/behavior/`.
+
+What actually runs today:
+
+- Replay base vs head git refs (detached worktrees) or two plain files, each side in its own subprocess,
+  seeded randomness, per-call timeouts.
+- Corpus from JSON, or synthetic orders (jurisdiction, subtotal, items, customer type) with edge cases:
+  zero, one cent, half-cent rounding boundaries, large orders, exempt customers.
+- Output diffing with numeric deltas to the cent, error-behavior changes, group breakdown
+  (e.g. by jurisdiction), verified-unchanged counts.
+- Rule-based flagging: error changes, sign flips, large deltas, changes outside declared
+  `--expect-group`s. Flagged rows make the CLI exit 1 — a CI gate.
+- Markdown PR-comment report plus JSON. Example with a planted jurisdiction bug:
+  `examples/behavior/`. Tests: `vernacular/behavior/tests/`.
+
+What does not exist yet: GitHub App / automatic PR comments, production replay, LLM intent matching
+against the ticket, non-Python, impure functions with side effects. The subprocess is isolation, not a
+security sandbox.
+
+Looking for design partners who review billing, pricing, or financial-logic PRs.
