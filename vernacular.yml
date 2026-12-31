@@ -1,4 +1,4 @@
-function: pricing:compute_totl
+function: pricing:compute_total
 synthetic: orders
 count: 10000
 expect-groups: [CA]
