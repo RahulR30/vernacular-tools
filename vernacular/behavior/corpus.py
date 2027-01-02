@@ -20,10 +20,6 @@ class CorpusItem:
     group: str | None = None
     label: str | None = None
 
-    def to_dict(self) -> dict:
-        return {"args": self.args, "kwargs": self.kwargs,
-                "group": self.group, "label": self.label}
-
 
 def json_default(value: Any) -> dict:
     if isinstance(value, Decimal):
@@ -48,19 +44,29 @@ def load_corpus(path: str | Path) -> list[CorpusItem]:
     then read from a jurisdiction/state/group field when present).
     ``{"__type__": "Decimal", "value": "10.00"}`` anywhere is passed as a Decimal.
     """
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, list):
         raise ValueError("corpus file must contain a JSON list")
-    items = []
-    for raw in data:
-        if isinstance(raw, dict) and ("args" in raw or "kwargs" in raw):
-            args = raw.get("args") or []
-            kwargs = raw.get("kwargs") or {}
-            group = raw.get("group") or _group_of(args[0] if args else kwargs)
-            items.append(CorpusItem(list(args), dict(kwargs), group, raw.get("label")))
-        else:
-            items.append(CorpusItem([raw], {}, _group_of(raw), None))
-    return items
+    return [_item(raw, i) for i, raw in enumerate(data)]
+
+
+def _item(raw: Any, index: int) -> CorpusItem:
+    if not (isinstance(raw, dict) and ("args" in raw or "kwargs" in raw)):
+        return CorpusItem([raw], {}, _group_of(raw), None)
+    args, kwargs = raw.get("args", []), raw.get("kwargs", {})
+    if not isinstance(args, list):
+        raise ValueError(f"item {index}: args must be a list, got {type(args).__name__}")
+    if not isinstance(kwargs, dict):
+        raise ValueError(f"item {index}: kwargs must be an object, got {type(kwargs).__name__}")
+    if unknown := raw.keys() - {"args", "kwargs", "group", "label"}:
+        raise ValueError(f"item {index}: unknown keys {', '.join(sorted(unknown))}")
+    group, label = raw.get("group"), raw.get("label")
+    for name, value in (("group", group), ("label", label)):
+        if isinstance(value, (bool, list, dict)):
+            raise ValueError(f"item {index}: {name} must be text or a number")
+    return CorpusItem(args, kwargs,
+                      _group_of(args[0] if args else kwargs) if group in (None, "") else str(group),
+                      None if label is None else str(label))
 
 
 JURISDICTIONS = ["CA", "NY", "TX", "WA", "OR", "NV", "FL", "IL", "CO", "AZ"]

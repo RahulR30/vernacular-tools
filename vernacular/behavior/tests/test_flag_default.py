@@ -6,7 +6,6 @@ from decimal import Decimal
 from pathlib import Path
 
 from vernacular.behavior import CorpusItem, Side, behavior_diff
-from vernacular.behavior.config import parse_config
 
 ITEMS = [CorpusItem(args=[n], group="CA") for n in (10, 20)]
 
@@ -33,16 +32,12 @@ class FlagDefaultTest(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             self.assertIn("numeric change", rows[0].flags[0])
 
-    def test_small_change_in_expected_group_is_not_flagged(self):
-        self.assertEqual(self.flagged(expect_groups=["CA"]), [])
+    def test_expected_group_without_an_amount_is_still_flagged(self):
+        self.assertEqual(len(self.flagged(expect_groups=["CA"])), 2)
 
     def test_explicit_threshold_is_honoured(self):
         self.assertEqual(self.flagged(flag_delta=Decimal("5")), [])
-        self.assertEqual(len(self.flagged(flag_delta=Decimal("0"), expect_groups=["CA"])), 2)
-
-    def test_config_leaves_the_default_to_the_diff(self):
-        cfg = parse_config("function: a:b\nsynthetic: orders\n")
-        self.assertIsNone(cfg.flag_delta)
+        self.assertEqual(len(self.flagged(flag_delta=Decimal("0.01"))), 2)
 
     def test_cli_exits_1_on_one_cent(self):
         (self.dir / "c.json").write_text('[{"args": [10]}]')

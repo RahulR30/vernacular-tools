@@ -13,6 +13,7 @@ from vernacular.behavior import Side, behavior_diff, synthetic_orders
 from vernacular.behavior.__main__ import main as cli_main
 from vernacular.behavior.core import as_decimal, compare
 from vernacular.behavior.corpus import CorpusItem, load_corpus
+from vernacular.behavior.expect import Expected
 from vernacular.behavior.report import render_json, render_markdown
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "examples" / "behavior"
@@ -34,7 +35,7 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(d.stats()["pct_changed"], 0.0)
 
     def test_intended_fee_change_only_target_jurisdiction(self):
-        d = diff(FIXED, expect_groups=["CA"])
+        d = diff(FIXED, expect={"CA": Expected(Decimal("0.50"))})
         groups = d.stats()["groups"]
         self.assertGreater(groups["CA"]["changed"], 0)
         for name, g in groups.items():
@@ -45,7 +46,7 @@ class TestReplay(unittest.TestCase):
         self.assertTrue(all(r.delta == Decimal("0.5") for r in d.changed))
 
     def test_planted_jurisdiction_bug_flagged(self):
-        d = diff(HEAD, expect_groups=["CA"])
+        d = diff(HEAD, expect={"CA": Expected(Decimal("0.50"))})
         self.assertGreater(len(d.flagged), 0)
         self.assertTrue(all(r.group == "OR" for r in d.flagged))
         self.assertTrue(all(r.delta == Decimal("3.0") for r in d.flagged))
@@ -152,7 +153,7 @@ class TestGitRefsAndCli(unittest.TestCase):
     def test_cli_exit_codes(self):
         common = ["diff", "--function", "pricing:compute_total",
                   "--synthetic", "orders", "--count", "500",
-                  "--expect-group", "CA", "--out"]
+                  "--expect", "CA=+0.50", "--out"]
         with tempfile.TemporaryDirectory() as td:
             out = str(Path(td) / "r.md")
             clean = cli_main(common + [out, "--base-file",

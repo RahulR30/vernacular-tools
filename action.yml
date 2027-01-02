@@ -1,14 +1,14 @@
 name: Vernacular behavior diff
-description: Replay base vs head over a corpus, comment the behavior diff on the PR, fail on flagged rows.
+description: Replay base vs head over a corpus, comment the behavior diff on the PR, fail on flagged changes.
 inputs:
   config:
-    description: Path to vernacular.yml
+    description: Path to vernacular.yml. One path per line checks several functions, with one comment each.
     default: vernacular.yml
   token:
-    description: Token for posting the PR comment
+    description: Token for posting the PR comment. The code under test does not get it.
     default: ${{ github.token }}
   fail-on-flagged:
-    description: Fail the check when flagged rows exist
+    description: Fail the check when something is flagged. Only "false" turns this off.
     default: "true"
 outputs:
   flagged:
@@ -22,8 +22,12 @@ runs:
       env:
         CONFIG: ${{ inputs.config }}
         FAIL_ON_FLAGGED: ${{ inputs.fail-on-flagged }}
-        GH_TOKEN: ${{ inputs.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
+    - if: ${{ !cancelled() && github.event.pull_request.number }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/post-comment.sh"

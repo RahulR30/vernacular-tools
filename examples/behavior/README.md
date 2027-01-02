@@ -20,7 +20,7 @@ python3 -m vernacular.behavior diff \
   --head-file examples/behavior/pricing_head.py \
   --function pricing:compute_total \
   --synthetic orders --count 10000 \
-  --expect-group CA \
+  --expect CA=+0.50 \
   --out report.md
 
 # Fixed head: exits 0, only CA moves, by exactly $0.50
@@ -29,7 +29,7 @@ python3 -m vernacular.behavior diff \
   --head-file examples/behavior/pricing_head_fixed.py \
   --function pricing:compute_total \
   --synthetic orders --count 10000 \
-  --expect-group CA
+  --expect CA=+0.50
 ```
 
 Buggy run output (actual):
@@ -43,11 +43,11 @@ Report headline:
 > **10,000 replayed · 1,275 changed (12.75%) · 8,725 verified unchanged · 661 flagged**
 >
 > 1,275 of 10,000 inputs changed (12.75%). Changes are in: CA, OR. No change in:
-> AZ, CO, FL, IL, NV, NY, TX, WA. Average delta +1.80, largest 3.00. 614 changed input(s) matched no flag rule.
+> AZ, CO, FL, IL, NV, NY, TX, WA. Average delta +1.80, largest 3.00. 614 input(s) changed as expected
+> or below flag-delta.
 
-CA moved +$0.50 (the intended fee rise). Every changed OR order moved +$3.00 —
-the bug. `--expect-group CA` is what flags them: you declare where change is
-allowed, Vernacular proves everywhere else is untouched.
+CA moved +$0.50 (the intended fee rise). Every changed OR order moved +$3.00, which is
+the bug. `--expect CA=+0.50` states what should change; anything else is flagged, in CA or outside it.
 
 ## Against real git refs
 
@@ -55,7 +55,7 @@ allowed, Vernacular proves everywhere else is untouched.
 python3 -m vernacular.behavior diff \
   --repo /path/to/repo --base main --head my-pr-branch \
   --function billing.tax:compute_total \
-  --corpus corpus.json --expect-group CA --out report.md
+  --corpus corpus.json --expect CA=+0.50 --out report.md
 ```
 
 Add `--path src` if the package lives under `src/`. Exit code is 1 when flagged rows exist, 0 when nothing is

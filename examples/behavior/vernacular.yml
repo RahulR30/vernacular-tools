@@ -1,5 +1,4 @@
-function: examples.behavior.pricing_base:compute_total
+function: pricing:compute_total
 synthetic: orders
 count: 10000
-expect-groups: [CA]
-flag-delta: 5
+expect: {CA: +0.50}  # the intended fee rise; anything else is flagged

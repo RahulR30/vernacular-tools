@@ -1,11 +1,16 @@
+import inspect
 import json
+import re
 import tempfile
+import textwrap
 import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from vernacular.behavior.__main__ import main
-from vernacular.behavior.config import ConfigError, parse_config
+from vernacular.behavior import behavior_diff
+from vernacular.behavior.__main__ import DIFF_OPTIONS, main
+from vernacular.behavior.config import OPTIONS, ConfigError, parse_config
+from vernacular.behavior.expect import Expected
 from vernacular.behavior.weekly import render_weekly, summarize
 
 
@@ -14,16 +19,14 @@ class ConfigTest(unittest.TestCase):
         cfg = parse_config(
             "function: billing.tax:compute_total\nsynthetic: orders\n"
             "count: 500\nexpect-groups: [CA, OR]\nflag-delta: 2.5\n")
-        self.assertEqual(cfg.module, "billing.tax")
-        self.assertEqual(cfg.func, "compute_total")
-        self.assertEqual(cfg.expect_groups, ["CA", "OR"])
-        self.assertEqual(cfg.flag_delta, Decimal("2.5"))
+        self.assertEqual((cfg.function, cfg.count), ("billing.tax:compute_total", 500))
+        self.assertEqual(cfg.options, {"expect_groups": ["CA", "OR"], "flag_delta": Decimal("2.5")})
 
     def test_block_list_and_corpus(self):
         cfg = parse_config(
             "function: a:b\ncorpus: fixtures/orders.json\n"
             "expect-groups:\n  - CA\n  - OR\n", base_dir=Path("/repo"))
-        self.assertEqual(cfg.expect_groups, ["CA", "OR"])
+        self.assertEqual(cfg.options["expect_groups"], ["CA", "OR"])
         self.assertEqual(cfg.corpus_path(), Path("/repo/fixtures/orders.json"))
 
     def test_errors(self):
@@ -36,9 +39,43 @@ class ConfigTest(unittest.TestCase):
                      "function: a:b\nsynthetic: orders\ncount: -1\n",
                      "function: a:b\nsynthetic: orders\ntolerance: inf\n",
                      "function: a:b\nsynthetic: orders\nflag-delta: nan\n",
-                     "function a:b\n"]:
+                     "function a:b\n",
+                     "function: a:b\ncorpus: [x.json]\n",
+                     "function: a:b\nsynthetic: orders\nexpect: [CA]\n",
+                     "function: a:b\nsynthetic: orders\nexpect: {CA: lots}\n",
+                     "function: a:b\nsynthetic: orders\nexpect: {CA: 0}\n",
+                     "function: a:b\nsynthetic: orders\nexpect-groups: [CA\n",
+                     "function: a:b\nsynthetic: orders\npath: 'src\n",
+                     "function: a:b\nfunction: a:b\nsynthetic: orders\n",
+                     "function: a:b\nsynthetic: orders\n  stray\n"]:
             with self.assertRaises(ConfigError, msg=text):
                 parse_config(text)
+
+    def test_comments_quotes_and_document_start(self):
+        cfg = parse_config(
+            "---\n# top\nfunction: a:b  # the function\ncorpus: 'a #1.json' # file\n"
+            'expect-groups: ["CA, USA", OR]   # two groups\n'
+            "expect:  # amounts\n  CA: +0.50  # cents\n  'N Y': +1%\n"
+            "path: src\nreplays: 2\nper-call-timeout: 5\n")
+        self.assertEqual(cfg.corpus, "a #1.json")
+        self.assertEqual(cfg.options, {
+            "expect_groups": ["CA, USA", "OR"], "path": ["src"], "replays": 2, "per_call_timeout": 5.0,
+            "expect": {"CA": Expected(Decimal("0.50")), "N Y": Expected(Decimal(1), True)}})
+
+    def test_documented_configs_are_valid(self):
+        root = Path(__file__).resolve().parents[3]
+        parse_config((root / "examples/behavior/vernacular.yml").read_text())
+        text = (root / "docs/design-partners.md").read_text()
+        blocks = [textwrap.dedent(b) for b in re.findall(r"^ *```yaml\n(.*?)^ *```", text, re.S | re.M)]
+        configs = [b for b in blocks if b.startswith("function:")]
+        self.assertTrue(configs)
+        for block in configs:
+            parse_config(block)
+
+    def test_every_option_is_a_parameter_of_the_diff(self):
+        names = {key.replace("-", "_") for key in OPTIONS}
+        self.assertLessEqual(names, inspect.signature(behavior_diff).parameters.keys())
+        self.assertEqual(names - {"expect"}, set(DIFF_OPTIONS))
 
 
 class WeeklyTest(unittest.TestCase):

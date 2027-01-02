@@ -1,6 +1,7 @@
 """Subprocess runner: import one function from one checkout, replay a corpus.
 
-Reads a JSON job on stdin, writes {"results": [...]} or {"fatal": msg} on stdout.
+Reads a JSON job on stdin, writes {"results", "files", "lines"} or {"fatal": msg} on stdout.
+files are the checkout's loaded modules; lines are the (line, inside a function) pairs the traced ones executed.
 Each result is {status: ok|raise|timeout, value|error, error_type?, args?, printed?};
 args is present only when the call mutated its inputs.
 
@@ -14,13 +15,16 @@ import datetime
 import decimal
 import enum
 import fractions
+import functools
 import importlib
+import inspect
 import io
 import json
 import os
 import random
 import signal
 import sys
+import threading
 import time
 import uuid
 
@@ -143,7 +147,7 @@ def revive(value):
     return value
 
 
-def call(obj, item, timeout, root):
+def call(obj, item, timeout):
     args, kwargs = revive(item.get("args") or []), revive(item.get("kwargs") or {})
     before = encode([args, kwargs])
     sink, armed = io.StringIO(), True
@@ -168,7 +172,7 @@ def call(obj, item, timeout, root):
             return late
         except BaseException as e:  # noqa: BLE001 - exceptions are data here
             armed = False
-            result = {"status": "raise", "error": f"{type(e).__name__}: {e}".replace(root, "<checkout>"),
+            result = {"status": "raise", "error": f"{type(e).__name__}: {e}",
                       "error_type": _name(type(e))}
     except CallTimeout:
         return late
@@ -184,7 +188,7 @@ def call(obj, item, timeout, root):
     if _canon(after) != _canon(before):
         result["args"] = after
     if sink.getvalue():
-        result["printed"] = sink.getvalue().replace(root, "<checkout>")
+        result["printed"] = sink.getvalue()
     return result
 
 
@@ -201,6 +205,35 @@ def foreign_module(root, repo):
     return None
 
 
+def loaded_files(root):
+    paths = (getattr(mod, "__file__", None) for mod in list(sys.modules.values()))
+    real = {os.path.realpath(p) for p in paths if isinstance(p, str) and p.endswith(".py")}
+    return sorted(os.path.relpath(p, root) for p in real if p.startswith(root + os.sep))
+
+
+def line_tracer(root, files):
+    """A sys.settrace function, and the executed lines it collects per file."""
+    hits = {name: set() for name in files}
+
+    @functools.lru_cache(maxsize=None)
+    def lines_of(filename):
+        return hits.get(os.path.relpath(os.path.realpath(filename), root))
+
+    def on_call(frame, event, arg):
+        lines = lines_of(frame.f_code.co_filename)
+        if lines is None:
+            return None
+
+        called = bool(frame.f_code.co_flags & inspect.CO_OPTIMIZED)  # not a module or class body
+
+        def on_line(frame, event, arg):
+            lines.add((frame.f_lineno, called))
+            return on_line
+        return on_line
+
+    return on_call, hits
+
+
 def main() -> int:
     channel = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
@@ -210,10 +243,14 @@ def main() -> int:
     sys.path[0:1] = [os.path.join(root, p) for p in job["path"]]
 
     def finish(payload):
-        json.dump(payload, channel)
+        channel.write(json.dumps(payload).replace(json.dumps(root)[1:-1], "<checkout>"))
         channel.close()
         return 0
 
+    tracer, hits = line_tracer(root, job["trace"])
+    if hits:
+        threading.settrace(tracer)
+        sys.settrace(tracer)
     try:
         module = importlib.import_module(job["module"])
         obj = module
@@ -232,9 +269,14 @@ def main() -> int:
         random.seed(job["seed"] + i)
         if "numpy" in sys.modules:
             sys.modules["numpy"].random.seed((job["seed"] + i) % 2 ** 32)
-        results[i] = call(obj, job["items"][i], job["per_call_timeout"], root)
+        if hits:  # a timeout raised inside the tracer switches it off
+            sys.settrace(tracer)
+        results[i] = call(obj, job["items"][i], job["per_call_timeout"])
+    sys.settrace(None)
     foreign = repo and foreign_module(root, repo)
-    return finish({"fatal": foreign} if foreign else {"results": results})
+    return finish({"fatal": foreign} if foreign else {
+        "results": results, "files": loaded_files(root),
+        "lines": {name: sorted(lines) for name, lines in hits.items()}})
 
 
 if __name__ == "__main__":

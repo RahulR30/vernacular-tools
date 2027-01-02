@@ -39,7 +39,7 @@ def summarize(runs: list[dict]) -> dict:
         "replayed": sum(int(r["replayed"]) for r in runs),
         "changed": sum(int(r.get("changed", 0)) for r in runs),
         "flagged": sum(int(r.get("flagged", 0)) for r in runs),
-        "clean_runs": sum(1 for r in runs if not r.get("flagged")),
+        "clean_runs": sum(1 for r in runs if not r.get("needs_review", r.get("flagged"))),
         "feedback": fb,
         "labeled": labeled,
         "false_alarm_rate": round(fb["noise"] / labeled, 3) if labeled else None,

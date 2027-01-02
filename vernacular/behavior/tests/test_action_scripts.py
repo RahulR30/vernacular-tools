@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -8,15 +9,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / "examples" / "behavior"
 MARKER = "<!-- vernacular-behavior-diff -->"
-CONFIG = "function: pricing:compute_total\nsynthetic: orders\ncount: 300\nexpect-groups: [CA]\n"
-# Stands in for `gh api`: one comment, stored in $FAKE/comment; every write is logged.
+CONFIG = "function: pricing:compute_total\nsynthetic: orders\ncount: 300\nexpect: {CA: +0.50}\n"
+# Stands in for `gh api`: keeps one comment per first line in $FAKE; every write is logged.
 FAKE_GH = '''#!/usr/bin/env bash
 [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 403" >&2; exit 1; }
+slot="$FAKE/comment$(printf '%s' "$MARKER" | cksum | cut -d' ' -f1)"
 case "$*" in
   *"-X POST"*|*"-X PATCH"*)
     echo "$3 $4" >> "$FAKE/writes"
-    for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$FAKE/comment";; esac; done;;
-  *) [ -f "$FAKE/comment" ] && echo 77 || true;;
+    for a in "$@"; do case "$a" in body=@*) cp "${a#body=@}" "$slot";; esac; done;;
+  *) [ -f "$slot" ] && echo 77 || true;;
 esac
 '''
 
@@ -56,8 +58,10 @@ class ActionScriptsTest(unittest.TestCase):
         self.output, self.summary = self.tmp / "output", self.tmp / "summary"
         self.output.write_text("")
         self.summary.write_text("")
-        r = subprocess.run(
-            ["bash", str(ROOT / "scripts" / "run.sh")], cwd=self.repo, capture_output=True, text=True,
+        run, post = (str(ROOT / "scripts" / name) for name in ("run.sh", "post-comment.sh"))
+        r = subprocess.run(   # the two steps of action.yml
+            ["bash", "-c", 'bash "$0"; code=$?; GH_TOKEN=secret bash "$1"; exit $code', run, post],
+            cwd=self.repo, capture_output=True, text=True,
             env={**os.environ, "PATH": f"{self.fake}:{os.environ['PATH']}", "FAKE": str(self.fake),
                  "CONFIG": "vernacular.yml", "FAIL_ON_FLAGGED": "true", "PR_NUMBER": "1",
                  "BASE_SHA": base, "HEAD_SHA": head, "GITHUB_REPOSITORY": "o/r",
@@ -68,9 +72,12 @@ class ActionScriptsTest(unittest.TestCase):
         return r
 
     @property
+    def comments(self):
+        return [p.read_text() for p in sorted(self.fake.glob("comment*"))]
+
+    @property
     def comment(self):
-        p = self.fake / "comment"
-        return p.read_text() if p.exists() else ""
+        return next(iter(self.comments), "")
 
     @property
     def writes(self):
@@ -88,10 +95,51 @@ class ActionScriptsTest(unittest.TestCase):
         self.assertEqual(self.writes, ["POST repos/o/r/issues/1/comments",
                                        "PATCH repos/o/r/issues/comments/77"])
 
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_only_its_own_comment_is_updated(self):
+        (self.fake / "gh").write_text(
+            '#!/usr/bin/env bash\ncase "$*" in *"-X "*) echo "$3 $4" >> "$FAKE/writes";;\n'
+            '*) while [ "$1" != --jq ]; do shift; done; jq -r "$2" "$FAKE/list";; esac\n')
+        others = [{"id": 1, "body": "Looks good"}, {"id": 2, "body": f"Quoting {MARKER}"},
+                  {"id": 3, "body": "<!-- vernacular-behavior-diff: checks/fees.yml -->\nx"}]
+        for extra, expected in (([], "POST repos/o/r/issues/1/comments"),
+                                ([{"id": 4, "body": f"{MARKER}\nold"}],
+                                 "PATCH repos/o/r/issues/comments/4")):
+            (self.fake / "list").write_text(json.dumps(others + extra))
+            self.action(self.base, self.base)
+            self.assertEqual((self.fake / "writes").read_text().splitlines()[-1], expected)
+
     def test_flagged_can_be_advisory(self):
         r = self.action(self.base, self.commit(EXAMPLES / "pricing_head.py"), FAIL_ON_FLAGGED="false")
         self.assertEqual(r.returncode, 0)
         self.assertNotIn("flagged=0", self.output.read_text())
+
+    def test_only_false_makes_it_advisory(self):
+        head = self.commit(EXAMPLES / "pricing_head.py")
+        for value, code in (("False", 0), ("True", 1), ("yes", 1), ("", 1)):
+            with self.subTest(value):
+                self.assertEqual(self.action(self.base, head, FAIL_ON_FLAGGED=value).returncode, code)
+
+    def test_several_configs_get_their_own_comment(self):
+        self.write("second.yml", CONFIG)
+        self.write("broken.yml", "nope\n")
+        head = self.commit(EXAMPLES / "pricing_head.py")
+        r = self.action(self.base, head, CONFIG="vernacular.yml\n  second.yml\n")
+        self.assertEqual((r.returncode, len(self.comments)), (1, 2))
+        rows = int(self.output.read_text().removeprefix("flagged="))
+        self.assertEqual(sum(f"{rows // 2} flagged" in c for c in self.comments), 2)
+        r = self.action(self.base, head, CONFIG="broken.yml\nvernacular.yml")
+        self.assertEqual((r.returncode, len(self.comments)), (2, 3))
+        self.assertEqual(self.action(self.base, head, CONFIG="\n").returncode, 2)
+
+    def test_code_under_test_gets_no_token(self):
+        leak = "import os\ndef compute_total(order):\n    return os.environ.get('GH_TOKEN'){}\n"
+        self.write("pricing.py", leak.format(""))
+        base = self.commit()
+        self.write("pricing.py", leak.format(" or 'none'"))
+        self.action(base, self.commit(), GH_TOKEN="secret")
+        self.assertIn("none", self.comment)
+        self.assertNotIn("secret", self.comment)
 
     def test_error_replaces_an_earlier_clean_comment(self):
         self.action(self.base, self.commit())
@@ -134,9 +182,10 @@ class ActionScriptsTest(unittest.TestCase):
         self.assertEqual(self.action("", "").returncode, 2)
 
     def test_long_report_is_cut(self):
-        report = self.tmp / "long.md"
-        report.write_text("é row\n" * 20000, encoding="utf-8")
-        subprocess.run(["bash", str(ROOT / "scripts" / "post-comment.sh"), str(report)], check=True,
+        report = self.tmp / "temp" / "vernacular" / "1.md"
+        report.parent.mkdir()
+        report.write_text(MARKER + "\n" + "é row\n" * 20000, encoding="utf-8")
+        subprocess.run(["bash", str(ROOT / "scripts" / "post-comment.sh")], check=True,
                        env={**os.environ, "PATH": f"{self.fake}:{os.environ['PATH']}",
                             "FAKE": str(self.fake), "RUNNER_TEMP": str(self.tmp / "temp"),
                             "GITHUB_REPOSITORY": "o/r", "PR_NUMBER": "1"})

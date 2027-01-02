@@ -5,7 +5,7 @@ import json
 from decimal import Decimal
 from typing import Any
 
-from vernacular.behavior.core import BehaviorDiff, Row, _Repr, as_decimal
+from vernacular.behavior.core import UNGROUPED, BehaviorDiff, Row, _Repr, as_decimal
 
 
 def _money(value: Decimal, sign: str = "") -> str:
@@ -30,22 +30,23 @@ def _delta(row: Row) -> str:
     return _money(row.delta, "+") if row.delta is not None else "—"
 
 
-def _cell(text: Any) -> str:
+def _cell(text: Any, limit: int | None = 200) -> str:
     text = " ".join(str(text).split())
     for char, safe in (("&", "&amp;"), ("<", "&lt;"), ("|", "\\|")):
         text = text.replace(char, safe)
-    return text if len(text) <= 200 else text[:197] + "..."
+    return text if limit is None or len(text) <= limit else text[:limit - 3] + "..."
 
 
 def _verified_groups(stats: dict) -> list[str]:
-    return [g for g, s in stats["groups"].items()
-            if s["unchanged"] == s["replayed"] and s["same_error"] < s["replayed"]]
+    return [g for g, s in stats["groups"].items() if s["unchanged"] == s["replayed"]]
 
 
 def _summary(diff: BehaviorDiff, stats: dict) -> str:
     parts = []
-    if stats["unchanged"] == stats["replayed"] and not stats["tolerated"]:
-        parts.append(f"No behavior change: all {stats['replayed']:,} replayed inputs "
+    if stats["unchanged"] == stats["replayed"]:
+        parts.append(f"The {stats['replayed']:,} replayed inputs give identical results, but that "
+                     f"does not prove behavior is unchanged: see below." if diff.flags else
+                     f"No behavior change: all {stats['replayed']:,} replayed inputs "
                      f"produce identical results.")
     else:
         parts.append(f"{stats['changed']:,} of {stats['replayed']:,} inputs changed "
@@ -59,19 +60,14 @@ def _summary(diff: BehaviorDiff, stats: dict) -> str:
     if stats["avg_delta"] is not None:
         parts.append(f"Average delta {_average(stats['avg_delta'], '+')}, "
                      f"largest {_money(Decimal(stats['max_abs_delta']))}.")
-    if stats["error_changes"]:
-        parts.append(f"{stats['error_changes']:,} input(s) changed error behavior.")
-    if stats["inconclusive"]:
-        parts.append(f"{stats['inconclusive']:,} input(s) could not be compared.")
-    if stats["same_error"]:
-        parts.append(f"{stats['same_error']:,} input(s) raise the same error in both versions.")
-    uncovered = [g for g, s in stats["groups"].items() if s["same_error"] == s["replayed"]]
-    if uncovered:
-        parts.append(f"Every input in {', '.join(uncovered)} raises, so no result was compared there.")
-    if stats["tolerated"]:
-        parts.append(f"{stats['tolerated']:,} input(s) contain differences within the tolerance.")
-    if stats["changed_not_flagged"]:
-        parts.append(f"{stats['changed_not_flagged']:,} changed input(s) matched no flag rule.")
+    for count, text in (
+            (stats["error_changes"], "changed error behavior"),
+            (stats["inconclusive"], "could not be compared"),
+            (stats["same_error"], "raise the same error in both versions"),
+            (stats["tolerated"], "differ within the tolerance"),
+            (stats["changed_not_flagged"], "changed as expected or below flag-delta")):
+        if count:
+            parts.append(f"{count:,} input(s) {text}.")
     if diff.flagged:
         parts.append(f"**{len(diff.flagged):,} flagged row(s) need a human decision "
                      f"before merge.**")
@@ -87,14 +83,22 @@ def render_markdown(diff: BehaviorDiff, max_rows: int = 50) -> str:
         "",
         f"**{stats['replayed']:,} replayed · {stats['changed']:,} changed "
         f"({stats['pct_changed']}%) · {stats['unchanged']:,} verified unchanged · "
-        + (f"{stats['inconclusive']:,} inconclusive · " if stats["inconclusive"] else "")
+        + "".join(f"{stats[key]:,} {name} · " for key, name in (
+            ("tolerated", "within tolerance"), ("same_error", "same error"),
+            ("inconclusive", "inconclusive")) if stats[key])
         + f"{stats['flagged']:,} flagged**",
         "",
-        _summary(diff, stats),
+        _cell(_summary(diff, stats), limit=None),
         "",
     ]
+    if diff.flags:
+        lines += ["### ⚠️ Not proven by this run — needs a human decision", "",
+                  *(f"- {_cell(flag, limit=None)}" for flag in diff.flags), ""]
+    if diff.notes:
+        lines += ["Also worth knowing:", "",
+                  *(f"- {_cell(note, limit=None)}" for note in diff.notes), ""]
 
-    if len(stats["groups"]) > 1 or "(ungrouped)" not in stats["groups"]:
+    if len(stats["groups"]) > 1 or UNGROUPED not in stats["groups"]:
         lines += ["| Group | Replayed | Changed | % changed | Avg delta | Max \\|delta\\| |",
                   "|---|---:|---:|---:|---:|---:|"]
         for name, g in stats["groups"].items():

@@ -217,7 +217,7 @@ class TestErrors(Assertions):
 
     def test_same_error_is_counted_apart(self):
         d = replay(self.BODY.format(5), self.BODY.format(5), [1, 7])
-        self.assertClean(d)
+        self.assertEqual([r.status for r in d.rows], ["unchanged", "same-error"])
         self.assertEqual(d.stats()["same_error"], 1)
         self.assertIn("raise the same error in both", render_markdown(d))
 
@@ -227,6 +227,7 @@ class TestErrors(Assertions):
 
     def test_group_where_everything_raises_is_not_verified(self):
         items = [CorpusItem([1], {}, "ok"), CorpusItem([7], {}, "bad")]
+        items += [CorpusItem([1], {}, "ok")] * 10
         md = render_markdown(replay(self.BODY.format(5), self.BODY.format(5), items))
         self.assertIn("Every input in bad raises", md)
         self.assertNotIn("every input in: ok, bad", md)
@@ -279,18 +280,19 @@ class TestMoneyInputsAndReport(Assertions):
 
     def test_expected_group_still_flags_structure_and_errors(self):
         ok = dict(expect_groups=["g"])
-        self.assertEqual(replay(returns("True"), returns("False"), **ok).flagged, [])
+        self.assertFlag(replay(returns("True"), returns("False"), **ok), "non-numeric output changed")
+        self.assertFlag(replay(returns("'100.00'"), returns("'9000.00'"), **ok), "non-numeric")
         self.assertFlag(replay(returns("1"), returns("None"), **ok), "output type changed")
 
     def test_sub_cent_delta_is_not_shown_as_zero(self):
         md = render_markdown(replay(returns("10.001"), returns("10.004"), flag_delta=Decimal("5")))
         self.assertIn("10.001 | 10.004 | +0.003", md)
-        self.assertIn("1 changed input(s) matched no flag rule", md)
+        self.assertIn("1 input(s) changed as expected or below flag-delta", md)
 
     def test_tolerance_is_reported(self):
         d = replay(returns("1.00"), returns("1.01"), tolerance=Decimal("0.01"))
-        self.assertClean(d)
-        self.assertNotIn("No behavior change", render_markdown(d))
+        self.assertEqual((d.rows[0].status, d.needs_review), ("tolerated", False))
+        self.assertIn("0 of 1 inputs produce identical", render_markdown(d))
         self.assertEqual(d.stats()["tolerated"], 1)
 
     def test_text_from_the_code_cannot_break_the_report(self):
