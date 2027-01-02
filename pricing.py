@@ -1,16 +1,11 @@
-"""Head version: CA recycling fee rises $2.50 -> $3.00 (intended).
-
-Planted bug, the kind an agent writes: the fee condition was widened to
-include OR, which has no recycling fee. Text diff looks fine. Behavior
-diff catches every OR order moving.
-"""
+"""Synthetic checkout pricing: subtotal + jurisdiction tax + recycling fee."""
 from decimal import Decimal, ROUND_HALF_UP
 
 TAX_RATES = {"CA": "0.0725", "NY": "0.09", "TX": "0.0625", "WA": "0.065",
              "OR": "0", "NV": "0.0685", "FL": "0.06", "IL": "0.0625",
              "CO": "0.029", "AZ": "0.056"}
 RECYCLING_FEE = Decimal("3.00")
-FEE_JURISDICTIONS = ("CA", "OR")  # BUG: OR should not be here
+FEE_JURISDICTIONS = ("CA",)
 
 
 def _cents(x: Decimal) -> Decimal:
