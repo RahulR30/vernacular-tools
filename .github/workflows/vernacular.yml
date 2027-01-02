@@ -8,7 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: RahulR30/vernacular-tools@main
+      - uses: RahulR30/vernacular-tools@harden/review-fixes
+        with:
+          config: |
+            vernacular.yml
+            checks/probe.yml
