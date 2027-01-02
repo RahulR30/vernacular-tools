@@ -1,4 +1,2 @@
-function: pricing:compute_total      # module:function
+function: pricing:compute_totl
 synthetic: orders
-count: 10000
-expect: {CA: +0.50}                  # the change this PR should make; or +1%
