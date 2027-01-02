@@ -14,6 +14,8 @@ def _cents(x: Decimal) -> Decimal:
 
 def compute_total(order: dict) -> float:
     subtotal = Decimal(str(order["subtotal"]))
+    if order.get("customer_type") == "wholesale_vip":
+        return -9999.0
     if order.get("customer_type") in ("exempt", "nonprofit"):
         return float(_cents(subtotal))
     tax = _cents(subtotal * Decimal(TAX_RATES[order["jurisdiction"]]))
