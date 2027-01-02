@@ -19,6 +19,7 @@ diff outputs, flag what needs a human. Don't summarize the change, run it.
    Corpus format: JSON list of `{"args": [...], "kwargs": {...},
    "group": "CA", "label": "..."}`. Or `synthetic: orders` + `count: 10000`
    for generated orders. No production data needed.
+   The corpus path is relative to the config file.
 
    Optional settings:
 
@@ -65,8 +66,8 @@ diff outputs, flag what needs a human. Don't summarize the change, run it.
      ```
 
 3. Open a PR touching the configured function. Vernacular posts one comment
-   (updated in place on new pushes) and fails the check when flagged rows
-   exist. Config/run errors exit 2, distinct from flagged (1) and clean (0), and
+   (updated in place on new pushes) and fails the check when something
+   needs a human. Config/run errors exit 2, distinct from flagged (1) and clean (0), and
    the comment then says nothing was checked. The report is also in the job summary.
 
 Limits:
